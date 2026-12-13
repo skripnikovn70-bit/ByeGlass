@@ -11,6 +11,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Unzip project if uploaded as zip
+        run: |
+          if [ -f ByeGlass.zip ] && [ -z "$(find . -name settings.gradle.kts -not -path './.git/*' | head -1)" ]; then
+            unzip -o ByeGlass.zip
+          fi
+
       - name: Locate project
         id: loc
         run: |
