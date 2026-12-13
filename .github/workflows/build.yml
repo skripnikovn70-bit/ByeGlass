@@ -11,6 +11,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Locate project
+        id: loc
+        run: |
+          F=$(find . -name settings.gradle.kts -not -path './.git/*' | head -1)
+          if [ -z "$F" ]; then
+            echo "::error::settings.gradle.kts не найден в репозитории. Залей в корень: settings.gradle.kts, build.gradle.kts, gradle.properties и папку app"
+            echo "Файлы в репозитории:"
+            find . -maxdepth 3 -not -path './.git/*' | head -80
+            exit 1
+          fi
+          echo "Проект: $(dirname "$F")"
+          echo "dir=$(dirname "$F")" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -26,19 +39,22 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" "platforms;android-35"
 
       - name: Fetch hev-socks5-tunnel (tun2socks)
+        working-directory: ${{ steps.loc.outputs.dir }}
         run: git clone --recursive --depth 1 https://github.com/heiher/hev-socks5-tunnel app/src/main/jni/hev-socks5-tunnel
 
       - name: Build ByeDPI (ciadpi)
+        working-directory: ${{ steps.loc.outputs.dir }}
         run: |
+          OUT="$PWD/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$OUT"
           git clone --depth 1 https://github.com/hufrea/byedpi /tmp/byedpi
           NDK="$ANDROID_HOME/ndk/27.0.12077973"
           CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
-          mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
           cd /tmp/byedpi
-          "$CC" -O2 -std=gnu99 -D_DEFAULT_SOURCE -I. $(ls *.c | grep -v win_service) \
-            -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libciadpi.so"
+          "$CC" -O2 -std=gnu99 -D_DEFAULT_SOURCE -I. $(ls *.c | grep -v win_service) -o "$OUT/libciadpi.so"
 
       - name: Fetch Xray-core
+        working-directory: ${{ steps.loc.outputs.dir }}
         run: |
           curl -fL -o /tmp/xray.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-android-arm64-v8a.zip
           mkdir -p /tmp/xray && unzip -o /tmp/xray.zip -d /tmp/xray
@@ -48,9 +64,10 @@ jobs:
           cp /tmp/xray/geoip.dat /tmp/xray/geosite.dat app/src/main/assets/
 
       - name: Build release APK
+        working-directory: ${{ steps.loc.outputs.dir }}
         run: gradle :app:assembleRelease --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
           name: ByeGlass-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: ${{ steps.loc.outputs.dir }}/app/build/outputs/apk/release/*.apk
